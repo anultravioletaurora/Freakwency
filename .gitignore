@@ -1,1 +1,27 @@
-node_modules/*
+# Dependencies
+node_modules/
+
+# NitroUI generated build metadata (recreated by `bun run nitro-ui prepare`)
+.nitro/
+
+# iOS / Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+
+# Android / Gradle
+.gradle/
+.kotlin/
+android/app/build/
+android/build/
+local.properties
+.cxx/
+*.apk
+*.aab
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+*.log
