@@ -1,0 +1,7 @@
+// Applied to the NitroUI runtime library by nitro-ui-runtime's build script.
+dependencies {
+  // mmkv-shared links the shared C++ STL, like the NitroUI runtime; plain mmkv's static STL can't be combined with it.
+  // Pinned to 2.4.2: 2.4.3 is built with NDK r30 and needs libc++ symbols (std::__hash_memory) that r29, used by
+  // NitroUI 0.3.0, doesn't provide. Revisit when NitroUI moves to NDK r30.
+  implementation 'com.tencent:mmkv-shared:2.4.2'
+}

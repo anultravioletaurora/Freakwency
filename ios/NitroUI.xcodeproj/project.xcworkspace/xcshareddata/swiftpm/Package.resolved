@@ -2,6 +2,15 @@
   "originHash" : "c44b7b8c82251c6e1a73ed31877de43abca24aab90de14ea8399d433bb976bc6",
   "pins" : [
     {
+      "identity" : "mmkv",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Tencent/MMKV.git",
+      "state" : {
+        "revision" : "007a393cd5e255e9aa68d6648f7179159bdf0f9d",
+        "version" : "2.4.3"
+      }
+    },
+    {
       "identity" : "simdutf-swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/margelo/simdutf-swift.git",
