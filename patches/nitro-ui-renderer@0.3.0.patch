@@ -1,0 +1,1337 @@
+diff --git a/.bun-tag-3b8b39acae92b515 b/.bun-tag-3b8b39acae92b515
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/.bun-tag-6b6b2d7d9d99fecd b/.bun-tag-6b6b2d7d9d99fecd
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/Sources/NitroUIRenderer/Components/AssetFonts.swift b/Sources/NitroUIRenderer/Components/AssetFonts.swift
+index 7bf5af3fcbe48ef9077e939b251d19934646cc64..1dfb3ef8b9c5564e624a15bbd8fca3433d200353 100644
+--- a/Sources/NitroUIRenderer/Components/AssetFonts.swift
++++ b/Sources/NitroUIRenderer/Components/AssetFonts.swift
+@@ -1,8 +1,9 @@
+ internal import CoreText
+ internal import NitroModules
+-internal import UIKit
++public import UIKit
+ 
+-enum AssetFonts {
++/// Fonts imported from .ttf/.otf files, for other NitroUI packages that render text natively.
++public enum AssetFonts {
+   // The UIKit renderer accesses the font cache on the main thread.
+   private static var descriptors: [String: CTFontDescriptor] = [:]
+ 
+@@ -13,7 +14,7 @@ enum AssetFonts {
+     descriptors[name] = descriptor
+   }
+ 
+-  static func load(name: String, size: CGFloat) throws -> UIFont {
++  public static func load(name: String, size: CGFloat) throws -> UIFont {
+     let descriptor: CTFontDescriptor
+     if let cached = descriptors[name] {
+       descriptor = cached
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+index edebe69e2cb526c9875b52378b84704e6a03b10b..a114fcbb8df14b119c0e4a601448d52e26db7304 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/HybridTextInput.swift
+@@ -56,6 +56,80 @@ final class HybridTextInput<InputView: UIView & NativeTextInput>: HybridTextInpu
+     }
+   }
+ 
++  var font: String? {
++    didSet { if font != oldValue { applyFont() } }
++  }
++
++  var fontSize: Double = 17 {
++    didSet { if fontSize != oldValue { applyFont() } }
++  }
++
++  var color: Double? {
++    didSet { view.textColor = Self.uiColor(color) ?? .label }
++  }
++
++  var placeholderColor: Double? {
++    didSet { view.placeholderColor = Self.uiColor(placeholderColor) }
++  }
++
++  var selectionColor: Double? {
++    // UIKit draws the cursor, selection and handles in the tint color; nil inherits it again.
++    didSet { view.tintColor = Self.uiColor(selectionColor) }
++  }
++
++  var secureTextEntry: Bool = false {
++    didSet {
++      // UITextView ignores secure entry, so multiline inputs leave it off.
++      guard multiline == false, secureTextEntry != oldValue else { return }
++      view.isSecureTextEntry = secureTextEntry
++    }
++  }
++
++  var autoCorrect: Bool = true {
++    didSet {
++      view.autocorrectionType = autoCorrect ? .default : .no
++      view.spellCheckingType = autoCorrect ? .default : .no
++      reloadKeyboardTraits()
++    }
++  }
++
++  var autoCapitalize: AutoCapitalize = .sentences {
++    didSet {
++      switch autoCapitalize {
++      case .none: view.autocapitalizationType = .none
++      case .sentences: view.autocapitalizationType = .sentences
++      case .words: view.autocapitalizationType = .words
++      case .characters: view.autocapitalizationType = .allCharacters
++      }
++      reloadKeyboardTraits()
++    }
++  }
++
++  private func applyFont() {
++    let size = fontSize.isFinite && fontSize > 0 ? CGFloat(fontSize) : 17
++    if let font {
++      do {
++        view.font = try AssetFonts.load(name: font, size: size)
++      } catch {
++        UIErrorHandler.report(error)
++        view.font = .systemFont(ofSize: size)
++      }
++    } else {
++      view.font = .systemFont(ofSize: size)
++    }
++    invalidateLayout()
++  }
++
++  /// Keyboard traits only take effect on the next focus, so a focused input refreshes its keyboard.
++  private func reloadKeyboardTraits() {
++    if view.isFirstResponder { view.reloadInputViews() }
++  }
++
++  private static func uiColor(_ value: Double?) -> UIColor? {
++    guard let value, let rgba = UInt32(exactly: value) else { return nil }
++    return UIColor(rgba: rgba)
++  }
++
+   var isFocused: Bool {
+     return view.isFirstResponder
+   }
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift b/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
+index b71f9da1fab742becc9363b053d78a4cc332ef4b..c15812659ae213fa8f1d04c30b47ebe52e91ea53 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
+@@ -18,6 +18,10 @@ final class MultilineTextInputView: UITextView, NativeTextInput, UITextViewDeleg
+     }
+   }
+ 
++  var placeholderColor: UIColor? {
++    didSet { placeholderLabel.textColor = placeholderColor ?? .placeholderText }
++  }
++
+   var contentInsets: UIEdgeInsets {
+     get { return textContainerInset }
+     set { textContainerInset = newValue }
+@@ -28,7 +32,7 @@ final class MultilineTextInputView: UITextView, NativeTextInput, UITextViewDeleg
+     delegate = self
+     textContainer.lineFragmentPadding = 0
+     placeholderLabel.font = font
+-    placeholderLabel.textColor = .placeholderText
++    placeholderLabel.textColor = placeholderColor ?? .placeholderText
+     placeholderLabel.isUserInteractionEnabled = false
+     placeholderLabel.isAccessibilityElement = false
+     addSubview(placeholderLabel)
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/NativeTextInput.swift b/Sources/NitroUIRenderer/Components/TextInput/NativeTextInput.swift
+index 0dc19b43a40da09dffd7dc6904efa67c3af4f75e..f3a14303f846c489e9b1d7e7143ed0bd9253a411 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/NativeTextInput.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/NativeTextInput.swift
+@@ -5,6 +5,13 @@ protocol NativeTextInput: UITextInput {
+   var inputText: String { get set }
+   var placeholder: String? { get set }
+   var font: UIFont? { get set }
++  var textColor: UIColor? { get set }
++  /// Undefined restores the platform's placeholder color.
++  var placeholderColor: UIColor? { get set }
++  var isSecureTextEntry: Bool { get set }
++  var autocorrectionType: UITextAutocorrectionType { get set }
++  var spellCheckingType: UITextSpellCheckingType { get set }
++  var autocapitalizationType: UITextAutocapitalizationType { get set }
+   var contentInsets: UIEdgeInsets { get set }
+   var onBeforeTextChange: ((NSRange, String) -> Bool)? { get set }
+ 
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/SingleLineTextInputView.swift b/Sources/NitroUIRenderer/Components/TextInput/SingleLineTextInputView.swift
+index fd36617c9fa4bdc6e3f8da75e3ac8ac0936f8957..b87d1b4974d13fe79ffb9fbbe64728914a5e9929 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/SingleLineTextInputView.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/SingleLineTextInputView.swift
+@@ -4,6 +4,32 @@ final class SingleLineTextInputView: UITextField, NativeTextInput, UITextFieldDe
+   var contentInsets: UIEdgeInsets = .zero
+   var onBeforeTextChange: ((NSRange, String) -> Bool)?
+   private var onChange: (() -> Void)?
++  private var isStylingPlaceholder = false
++
++  var placeholderColor: UIColor? {
++    didSet { stylePlaceholder() }
++  }
++
++  override var placeholder: String? {
++    didSet { stylePlaceholder() }
++  }
++
++  override var font: UIFont? {
++    didSet { stylePlaceholder() }
++  }
++
++  /// UITextField resets placeholder attributes whenever its text changes, so the
++  /// placeholder is rebuilt as an attributed string with the current font and color.
++  private func stylePlaceholder() {
++    guard isStylingPlaceholder == false else { return }
++    isStylingPlaceholder = true
++    defer { isStylingPlaceholder = false }
++    guard let placeholder, placeholderColor != nil || font != nil else { return }
++    var attributes: [NSAttributedString.Key: Any] = [:]
++    if let font { attributes[.font] = font }
++    if let placeholderColor { attributes[.foregroundColor] = placeholderColor }
++    attributedPlaceholder = NSAttributedString(string: placeholder, attributes: attributes)
++  }
+ 
+   var inputText: String {
+     get { return text ?? "" }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/AssetFonts.kt b/android/src/main/java/com/margelo/nitro/renderer/AssetFonts.kt
+index 00167f19bb9f2d09a8accdfd18e71645c56de1c7..f1d957e6b80458b8c601adb01f71c1238394a917 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/AssetFonts.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/AssetFonts.kt
+@@ -4,7 +4,7 @@ import android.graphics.Typeface
+ import java.io.File
+ import java.nio.ByteBuffer
+ 
+-internal object AssetFonts {
++object AssetFonts {
+   // Labels and registration both run on the main Looper.
+   private val registered = mutableMapOf<String, Typeface>()
+ 
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+index 2fce484c7c009b127135e2fa33ce62a3fbb423a4..f553381883f23274e825539598f5427bc102df4e 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridTextInput.kt
+@@ -1,6 +1,9 @@
+ package com.margelo.nitro.renderer
+ 
+ import android.graphics.Color
++import android.graphics.Typeface
++import android.graphics.drawable.Drawable
++import android.os.Build
+ import android.text.InputType
+ import android.view.Gravity
+ import android.view.inputmethod.InputMethodManager
+@@ -67,6 +70,117 @@ private constructor(
+       invalidateLayout()
+     }
+ 
++  override var font: String? = null
++    set(value) {
++      if (field == value) return
++      field = value
++      applyTypeface()
++      invalidateLayout()
++    }
++
++  override var fontSize: Double = 17.0
++    set(value) {
++      val size = if (value.isFinite() && value > 0) value else 17.0
++      if (field == size) return
++      field = size
++      editor.textSize = size.toFloat()
++      invalidateLayout()
++    }
++
++  override var color: Double? = null
++    set(value) {
++      field = value
++      editor.setTextColor(if (value == null) Color.BLACK else ViewState.colorToArgb(value))
++    }
++
++  override var placeholderColor: Double? = null
++    set(value) {
++      field = value
++      editor.setHintTextColor(if (value == null) Color.GRAY else ViewState.colorToArgb(value))
++    }
++
++  // EditText's own highlight color, restored when the selection color is removed.
++  private val defaultHighlightColor = editor.highlightColor
++
++  override var selectionColor: Double? = null
++    set(value) {
++      if (field == value) return
++      field = value
++      applySelectionColor()
++    }
++
++  private fun applySelectionColor() {
++    val color = selectionColor?.let { ViewState.colorToArgb(it) }
++    // A translucent highlight keeps the selected text readable, like the platform default.
++    editor.highlightColor = if (color == null) defaultHighlightColor else (color and 0x00FFFFFF) or 0x66000000
++    // The cursor and handle drawables are only settable from Android 10.
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
++    fun tinted(drawable: Drawable?): Drawable? {
++      val copy = drawable?.mutate() ?: return null
++      if (color == null) copy.setTintList(null) else copy.setTint(color)
++      return copy
++    }
++    tinted(editor.textCursorDrawable)?.let { editor.setTextCursorDrawable(it) }
++    tinted(editor.textSelectHandle)?.let { editor.setTextSelectHandle(it) }
++    tinted(editor.textSelectHandleLeft)?.let { editor.setTextSelectHandleLeft(it) }
++    tinted(editor.textSelectHandleRight)?.let { editor.setTextSelectHandleRight(it) }
++  }
++
++  override var secureTextEntry: Boolean = false
++    set(value) {
++      if (field == value) return
++      field = value
++      applyInputType()
++    }
++
++  override var autoCorrect: Boolean = true
++    set(value) {
++      if (field == value) return
++      field = value
++      applyInputType()
++    }
++
++  override var autoCapitalize: AutoCapitalize = AutoCapitalize.SENTENCES
++    set(value) {
++      if (field == value) return
++      field = value
++      applyInputType()
++    }
++
++  private fun applyTypeface() {
++    val asset = font
++    editor.typeface =
++      if (asset == null) Typeface.DEFAULT
++      else try {
++        AssetFonts.load(asset)
++      } catch (error: Throwable) {
++        GlobalErrorHandler.reportError(ErrorSource.UI_CALLBACK, error)
++        Typeface.DEFAULT
++      }
++  }
++
++  private fun applyInputType() {
++    var type = InputType.TYPE_CLASS_TEXT
++    if (multiline) type = type or InputType.TYPE_TEXT_FLAG_MULTI_LINE
++    type = type or when (autoCapitalize) {
++      AutoCapitalize.NONE -> 0
++      AutoCapitalize.SENTENCES -> InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
++      AutoCapitalize.WORDS -> InputType.TYPE_TEXT_FLAG_CAP_WORDS
++      AutoCapitalize.CHARACTERS -> InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
++    }
++    type = type or if (autoCorrect) InputType.TYPE_TEXT_FLAG_AUTO_CORRECT else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
++    if (secureTextEntry && !multiline) type = type or InputType.TYPE_TEXT_VARIATION_PASSWORD
++    val start = editor.selectionStart
++    val end = editor.selectionEnd
++    editor.inputType = type
++    // Setting the input type can switch password fields to a monospace font and move the caret.
++    applyTypeface()
++    if (start >= 0 && end >= 0) editor.setSelection(start, end)
++    if (editor.hasFocus()) {
++      editor.context.getSystemService(InputMethodManager::class.java).restartInput(editor)
++    }
++  }
++
+   override val isFocused: Boolean
+     get() = editor.hasFocus()
+ 
+@@ -168,9 +282,11 @@ private constructor(
+       editor.includeFontPadding = false
+       editor.minWidth = 0
+       editor.minHeight = 0
++      // Matches the defaults of autoCapitalize ('sentences') and autoCorrect (true).
++      val defaultFlags = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+       editor.inputType =
+-        if (multiline) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+-        else InputType.TYPE_CLASS_TEXT
++        if (multiline) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or defaultFlags
++        else InputType.TYPE_CLASS_TEXT or defaultFlags
+       editor.setSingleLine(multiline == false)
+       editor.gravity =
+         if (multiline) Gravity.TOP or Gravity.START else Gravity.CENTER_VERTICAL or Gravity.START
+diff --git a/nitrogen/generated/android/NitroUIRenderer+autolinking.cmake b/nitrogen/generated/android/NitroUIRenderer+autolinking.cmake
+index d6b660ff06d93493f4ab14aa49fcfb10883d44c2..49e9deec768d78c5f91613156d921364f123470d 100644
+--- a/nitrogen/generated/android/NitroUIRenderer+autolinking.cmake
++++ b/nitrogen/generated/android/NitroUIRenderer+autolinking.cmake
+@@ -14,6 +14,7 @@ target_include_directories(NitroUIRenderer PRIVATE
+ target_sources(NitroUIRenderer PRIVATE
+   "${CMAKE_CURRENT_LIST_DIR}/NitroUIRendererOnLoad.cpp"
+   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JAnimationCurve.cpp"
++  "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JAutoCapitalize.cpp"
+   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JBoxShadowOptions.cpp"
+   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JCallback_Promise_std__variant_std__shared_ptr_HybridImageSpec___ArrayBuffer__ImageResource__.cpp"
+   "${CMAKE_CURRENT_LIST_DIR}/../android/c++/JCallback_bool_std__shared_ptr_HybridLongPressGestureRecognizerSpec__std__shared_ptr_HybridViewSpec_.cpp"
+diff --git a/nitrogen/generated/android/c++/JAutoCapitalize.cpp b/nitrogen/generated/android/c++/JAutoCapitalize.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ff56b4ba469906b274f8e1f80b46a3ccb5c19b7
+--- /dev/null
++++ b/nitrogen/generated/android/c++/JAutoCapitalize.cpp
+@@ -0,0 +1,58 @@
++///
++/// JAutoCapitalize.cpp
++/// This file was generated by nitrogen. DO NOT MODIFY THIS FILE.
++/// https://github.com/margelo/nitro
++/// Copyright © Marc Rousavy @ Margelo
++///
++
++#include <NitroUIRenderer/private/JAutoCapitalize.hpp>
++#include <NitroModules/NitroHash.hpp>
++#include <NitroModules/NumberUtils.hpp>
++#include <NitroModules/JSIString.hpp>
++
++namespace margelo::nitro {
++
++  jni::local_ref<margelo::nitro::renderer::JAutoCapitalize> JSIConverter<jni::local_ref<margelo::nitro::renderer::JAutoCapitalize>>::fromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
++    return margelo::nitro::renderer::JAutoCapitalize::fromValue(valueFromJSI(runtime, value));
++  }
++
++  jni::alias_ref<margelo::nitro::renderer::JAutoCapitalize> JSIConverter<jni::alias_ref<margelo::nitro::renderer::JAutoCapitalize>>::fromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
++    return margelo::nitro::renderer::JAutoCapitalize::borrowedFromValue(valueFromJSI(runtime, value));
++  }
++
++  int32_t JSIConverter<jni::local_ref<margelo::nitro::renderer::JAutoCapitalize>>::valueFromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
++    const auto string = value.asString(runtime).utf8(runtime);
++    switch (hashString(string)) {
++      case hashString("none"): return 0;
++      case hashString("sentences"): return 1;
++      case hashString("words"): return 2;
++      case hashString("characters"): return 3;
++      default: [[unlikely]]
++        throw std::invalid_argument("Cannot convert \"" + string + "\" to enum AutoCapitalize - invalid value!");
++    }
++  }
++
++  jsi::Value JSIConverter<jni::local_ref<margelo::nitro::renderer::JAutoCapitalize>>::toJSI(jsi::Runtime& runtime, jni::alias_ref<margelo::nitro::renderer::JAutoCapitalize> value) {
++    switch (value->value()) {
++      case 0: return createJSIString<"none">(runtime);
++      case 1: return createJSIString<"sentences">(runtime);
++      case 2: return createJSIString<"words">(runtime);
++      case 3: return createJSIString<"characters">(runtime);
++      default: [[unlikely]]
++        throw std::invalid_argument("Cannot convert AutoCapitalize to JS - invalid value: " + std::to_string(value->value()) + "!");
++    }
++  }
++
++  bool JSIConverter<jni::local_ref<margelo::nitro::renderer::JAutoCapitalize>>::canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
++    if (!value.isString()) return false;
++    const auto string = value.getString(runtime).utf8(runtime);
++    switch (hashString(string)) {
++      case hashString("none"): return true;
++      case hashString("sentences"): return true;
++      case hashString("words"): return true;
++      case hashString("characters"): return true;
++      default: return false;
++    }
++  }
++
++} // namespace margelo::nitro
+diff --git a/nitrogen/generated/android/c++/JHybridTextInputSpec.cpp b/nitrogen/generated/android/c++/JHybridTextInputSpec.cpp
+index 7e084aeef896a27e21fcb5b19d784aeba8581f6c..9a72f430145f66d2c93ef789778688efa7e7ea21 100644
+--- a/nitrogen/generated/android/c++/JHybridTextInputSpec.cpp
++++ b/nitrogen/generated/android/c++/JHybridTextInputSpec.cpp
+@@ -13,6 +13,7 @@
+ #include <NitroUIRenderer/private/JTextRange.hpp>
+ #include <NitroModules/JNIConverter+Optional.hpp>
+ #include <NitroModules/JSIConverter+JOptional.hpp>
++#include <NitroUIRenderer/private/JAutoCapitalize.hpp>
+ #include <NitroUIRenderer/private/JListenerSubscription.hpp>
+ #include <NitroUIRenderer/private/JCallback_std__string_TextInputEdit.hpp>
+ #include <NitroModules/JNIConverter+Callback.hpp>
+@@ -34,6 +35,14 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridProperty("selectedTextRange", &JHybridTextInputSpec::getSelectedTextRange);
+       clazz.registerHybridProperty("markedTextRange", &JHybridTextInputSpec::getMarkedTextRange);
+       clazz.registerHybridProperty("placeholder", &JHybridTextInputSpec::getPlaceholder, &JHybridTextInputSpec::setPlaceholder);
++      clazz.registerHybridProperty("font", &JHybridTextInputSpec::getFont, &JHybridTextInputSpec::setFont);
++      clazz.registerHybridProperty("fontSize", &JHybridTextInputSpec::getFontSize, &JHybridTextInputSpec::setFontSize);
++      clazz.registerHybridProperty("color", &JHybridTextInputSpec::getColor, &JHybridTextInputSpec::setColor);
++      clazz.registerHybridProperty("placeholderColor", &JHybridTextInputSpec::getPlaceholderColor, &JHybridTextInputSpec::setPlaceholderColor);
++      clazz.registerHybridProperty("selectionColor", &JHybridTextInputSpec::getSelectionColor, &JHybridTextInputSpec::setSelectionColor);
++      clazz.registerHybridProperty("secureTextEntry", &JHybridTextInputSpec::getSecureTextEntry, &JHybridTextInputSpec::setSecureTextEntry);
++      clazz.registerHybridProperty("autoCorrect", &JHybridTextInputSpec::getAutoCorrect, &JHybridTextInputSpec::setAutoCorrect);
++      clazz.registerHybridProperty("autoCapitalize", &JHybridTextInputSpec::getAutoCapitalize, &JHybridTextInputSpec::setAutoCapitalize);
+       clazz.registerHybridProperty("isFocused", &JHybridTextInputSpec::getIsFocused);
+       clazz.registerHybridMethod("setText", &JHybridTextInputSpec::setText);
+       clazz.registerHybridMethod("setOnBeforeTextChange", &JHybridTextInputSpec::setOnBeforeTextChange);
+@@ -107,6 +116,78 @@ namespace margelo::nitro::renderer {
+     static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JString>> /* placeholder */)>("setPlaceholder");
+     __method(_javaPart, placeholder);
+   }
++  jni::local_ref<JOptional<jni::JString>> JHybridTextInputSpec::getFont() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JString>>()>("getFont");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setFont(const jni::local_ref<JOptional<jni::JString>>& font) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JString>> /* font */)>("setFont");
++    __method(_javaPart, font);
++  }
++  jdouble JHybridTextInputSpec::getFontSize() {
++    static const auto __method = CxxPart::getClass()->getMethod<jdouble()>("getFontSize");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setFontSize(jdouble fontSize) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jdouble /* fontSize */)>("setFontSize");
++    __method(_javaPart, fontSize);
++  }
++  jni::local_ref<JOptional<jni::JDouble>> JHybridTextInputSpec::getColor() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JDouble>>()>("getColor");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setColor(const jni::local_ref<JOptional<jni::JDouble>>& color) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JDouble>> /* color */)>("setColor");
++    __method(_javaPart, color);
++  }
++  jni::local_ref<JOptional<jni::JDouble>> JHybridTextInputSpec::getPlaceholderColor() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JDouble>>()>("getPlaceholderColor");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setPlaceholderColor(const jni::local_ref<JOptional<jni::JDouble>>& placeholderColor) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JDouble>> /* placeholderColor */)>("setPlaceholderColor");
++    __method(_javaPart, placeholderColor);
++  }
++  jni::local_ref<JOptional<jni::JDouble>> JHybridTextInputSpec::getSelectionColor() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JOptional<jni::JDouble>>()>("getSelectionColor");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setSelectionColor(const jni::local_ref<JOptional<jni::JDouble>>& selectionColor) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JOptional<jni::JDouble>> /* selectionColor */)>("setSelectionColor");
++    __method(_javaPart, selectionColor);
++  }
++  jboolean JHybridTextInputSpec::getSecureTextEntry() {
++    static const auto __method = CxxPart::getClass()->getMethod<jboolean()>("getSecureTextEntry");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setSecureTextEntry(jboolean secureTextEntry) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jboolean /* secureTextEntry */)>("setSecureTextEntry");
++    __method(_javaPart, secureTextEntry);
++  }
++  jboolean JHybridTextInputSpec::getAutoCorrect() {
++    static const auto __method = CxxPart::getClass()->getMethod<jboolean()>("getAutoCorrect");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setAutoCorrect(jboolean autoCorrect) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jboolean /* autoCorrect */)>("setAutoCorrect");
++    __method(_javaPart, autoCorrect);
++  }
++  jni::local_ref<JAutoCapitalize> JHybridTextInputSpec::getAutoCapitalize() {
++    static const auto __method = CxxPart::getClass()->getMethod<jni::local_ref<JAutoCapitalize>()>("getAutoCapitalize");
++    auto __result = __method(_javaPart);
++    return __result;
++  }
++  void JHybridTextInputSpec::setAutoCapitalize(const jni::local_ref<JAutoCapitalize>& autoCapitalize) {
++    static const auto __method = CxxPart::getClass()->getMethod<void(jni::alias_ref<JAutoCapitalize> /* autoCapitalize */)>("setAutoCapitalize");
++    __method(_javaPart, autoCapitalize);
++  }
+   jboolean JHybridTextInputSpec::getIsFocused() {
+     static const auto __method = CxxPart::getClass()->getMethod<jboolean()>("isFocused");
+     auto __result = __method(_javaPart);
+diff --git a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JAutoCapitalize.hpp b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JAutoCapitalize.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..742946eb63c26d89f303b6974958719954cc3f62
+--- /dev/null
++++ b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JAutoCapitalize.hpp
+@@ -0,0 +1,82 @@
++///
++/// JAutoCapitalize.hpp
++/// This file was generated by nitrogen. DO NOT MODIFY THIS FILE.
++/// https://github.com/margelo/nitro
++/// Copyright © Marc Rousavy @ Margelo
++///
++
++#pragma once
++
++#include <fbjni/fbjni.h>
++#include <NitroModules/JSIConverter.hpp>
++#include <stdexcept>
++
++namespace margelo::nitro::renderer {
++
++  namespace jni = facebook::jni;
++
++  /** JNI access to the Kotlin enum AutoCapitalize. */
++  struct JAutoCapitalize final : public jni::JavaClass<JAutoCapitalize> {
++    static constexpr auto kJavaDescriptor = "Lcom/margelo/nitro/renderer/AutoCapitalize;";
++
++    int32_t value() const {
++      static const auto field = javaClassStatic()->getField<jint>("value");
++      return getFieldValue(field);
++    }
++
++    static jni::local_ref<JAutoCapitalize> fromValue(int32_t value) {
++      return jni::make_local(borrowedFromValue(value));
++    }
++
++    static jni::alias_ref<JAutoCapitalize> borrowedFromValue(int32_t value) {
++      static const auto clazz = javaClassStatic();
++      switch (value) {
++        case 0: {
++          static const auto field_NONE = clazz->getStaticField<JAutoCapitalize>("NONE");
++          static const auto instance_NONE = jni::make_global(clazz->getStaticFieldValue(field_NONE));
++          return instance_NONE;
++        }
++        case 1: {
++          static const auto field_SENTENCES = clazz->getStaticField<JAutoCapitalize>("SENTENCES");
++          static const auto instance_SENTENCES = jni::make_global(clazz->getStaticFieldValue(field_SENTENCES));
++          return instance_SENTENCES;
++        }
++        case 2: {
++          static const auto field_WORDS = clazz->getStaticField<JAutoCapitalize>("WORDS");
++          static const auto instance_WORDS = jni::make_global(clazz->getStaticFieldValue(field_WORDS));
++          return instance_WORDS;
++        }
++        case 3: {
++          static const auto field_CHARACTERS = clazz->getStaticField<JAutoCapitalize>("CHARACTERS");
++          static const auto instance_CHARACTERS = jni::make_global(clazz->getStaticFieldValue(field_CHARACTERS));
++          return instance_CHARACTERS;
++        }
++        default: [[unlikely]]
++          throw std::invalid_argument("Invalid AutoCapitalize value: " + std::to_string(value));
++      }
++    }
++  };
++
++} // namespace margelo::nitro::renderer
++
++namespace margelo::nitro {
++
++  namespace jni = facebook::jni;
++  namespace jsi = facebook::jsi;
++
++  template <>
++  struct JSIConverter<jni::local_ref<margelo::nitro::renderer::JAutoCapitalize>> {
++    static jni::local_ref<margelo::nitro::renderer::JAutoCapitalize> fromJSI(jsi::Runtime& runtime, const jsi::Value& value);
++    static jsi::Value toJSI(jsi::Runtime& runtime, jni::alias_ref<margelo::nitro::renderer::JAutoCapitalize> value);
++    static bool canConvert(jsi::Runtime& runtime, const jsi::Value& value);
++  protected:
++    static int32_t valueFromJSI(jsi::Runtime& runtime, const jsi::Value& value);
++  };
++
++  // These aliases borrow the immutable singleton owners in borrowedFromValue().
++  template <>
++  struct JSIConverter<jni::alias_ref<margelo::nitro::renderer::JAutoCapitalize>> : JSIConverter<jni::local_ref<margelo::nitro::renderer::JAutoCapitalize>> {
++    static jni::alias_ref<margelo::nitro::renderer::JAutoCapitalize> fromJSI(jsi::Runtime& runtime, const jsi::Value& value);
++  };
++
++} // namespace margelo::nitro
+diff --git a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridTextInputSpec.hpp b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridTextInputSpec.hpp
+index 7e893f6faf7fda0ea6e1111d6ec00a85e6ce62df..2e14a218d5e950d3e935d10444f356ae1a09628f 100644
+--- a/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridTextInputSpec.hpp
++++ b/nitrogen/generated/android/c++/include/NitroUIRenderer/private/JHybridTextInputSpec.hpp
+@@ -19,6 +19,7 @@
+ #include <NitroUIRenderer/private/JTextRange.hpp>
+ #include <NitroModules/JNIConverter+Optional.hpp>
+ #include <NitroModules/JSIConverter+JOptional.hpp>
++#include <NitroUIRenderer/private/JAutoCapitalize.hpp>
+ #include <NitroUIRenderer/private/JListenerSubscription.hpp>
+ #include <NitroUIRenderer/private/JCallback_std__string_TextInputEdit.hpp>
+ #include <NitroModules/JNIConverter+Callback.hpp>
+@@ -74,6 +75,22 @@ namespace margelo::nitro::renderer {
+     jni::local_ref<JOptional<JTextRange>> getMarkedTextRange();
+     jni::local_ref<JOptional<jni::JString>> getPlaceholder();
+     void setPlaceholder(const jni::local_ref<JOptional<jni::JString>>& placeholder);
++    jni::local_ref<JOptional<jni::JString>> getFont();
++    void setFont(const jni::local_ref<JOptional<jni::JString>>& font);
++    jdouble getFontSize();
++    void setFontSize(jdouble fontSize);
++    jni::local_ref<JOptional<jni::JDouble>> getColor();
++    void setColor(const jni::local_ref<JOptional<jni::JDouble>>& color);
++    jni::local_ref<JOptional<jni::JDouble>> getPlaceholderColor();
++    void setPlaceholderColor(const jni::local_ref<JOptional<jni::JDouble>>& placeholderColor);
++    jni::local_ref<JOptional<jni::JDouble>> getSelectionColor();
++    void setSelectionColor(const jni::local_ref<JOptional<jni::JDouble>>& selectionColor);
++    jboolean getSecureTextEntry();
++    void setSecureTextEntry(jboolean secureTextEntry);
++    jboolean getAutoCorrect();
++    void setAutoCorrect(jboolean autoCorrect);
++    jni::local_ref<JAutoCapitalize> getAutoCapitalize();
++    void setAutoCapitalize(const jni::local_ref<JAutoCapitalize>& autoCapitalize);
+     jboolean getIsFocused();
+ 
+   public:
+diff --git a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/AutoCapitalize.kt b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/AutoCapitalize.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..085400d0a173344cd2d8573a3a93014a19d1733a
+--- /dev/null
++++ b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/AutoCapitalize.kt
+@@ -0,0 +1,52 @@
++///
++/// AutoCapitalize.kt
++/// This file was generated by nitrogen. DO NOT MODIFY THIS FILE.
++/// https://github.com/margelo/nitro
++/// Copyright © Marc Rousavy @ Margelo
++///
++
++package com.margelo.nitro.renderer
++
++import androidx.annotation.Keep
++import com.facebook.proguard.annotations.DoNotStrip
++
++/**
++ * Represents the JavaScript enum/union "AutoCapitalize".
++ */
++@DoNotStrip
++@Keep
++enum class AutoCapitalize(@DoNotStrip @Keep val value: Int) {
++  NONE(0),
++  SENTENCES(1),
++  WORDS(2),
++  CHARACTERS(3);
++
++  /**
++   * Get the String value this AutoCapitalize represents.
++   */
++  val stringValue: String
++    get() =
++      when (this) {
++        NONE -> "none"
++        SENTENCES -> "sentences"
++        WORDS -> "words"
++        CHARACTERS -> "characters"
++      }
++
++  override fun toString(): String = stringValue
++
++  companion object {
++    /**
++     * Get a AutoCapitalize for the given String value, or
++     * return `null` if the given value was invalid/unknown.
++     */
++    fun fromString(value: String): AutoCapitalize? =
++      when (value) {
++        "none" -> NONE
++        "sentences" -> SENTENCES
++        "words" -> WORDS
++        "characters" -> CHARACTERS
++        else -> null
++      }
++  }
++}
+diff --git a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridTextInputSpec.kt b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridTextInputSpec.kt
+index 5a566ca0c4102987a1bb235c965637a6d89f499b..0c156aeeaa85a594cbb4570ce6f06c56e148408c 100644
+--- a/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridTextInputSpec.kt
++++ b/nitrogen/generated/android/kotlin/com/margelo/nitro/renderer/HybridTextInputSpec.kt
+@@ -49,6 +49,54 @@ abstract class HybridTextInputSpec: HybridViewSpec() {
+   @set:Keep
+   abstract var placeholder: String?
+ 
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var font: String?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var fontSize: Double
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var color: Double?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var placeholderColor: Double?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var selectionColor: Double?
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var secureTextEntry: Boolean
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var autoCorrect: Boolean
++
++  @get:DoNotStrip
++  @get:Keep
++  @set:DoNotStrip
++  @set:Keep
++  abstract var autoCapitalize: AutoCapitalize
++
+   @get:DoNotStrip
+   @get:Keep
+   abstract val isFocused: Boolean
+diff --git a/nitrogen/generated/apple/NitroUIRendererAppleCxx/include/NitroUIRendererAppleCxx/NitroUIRendererAppleCxx.h b/nitrogen/generated/apple/NitroUIRendererAppleCxx/include/NitroUIRendererAppleCxx/NitroUIRendererAppleCxx.h
+index f6b848d792e73dad659e5a41decc9a0792bb5e5d..bcf0000300fd6bb32937e993828a39e72957fba8 100644
+--- a/nitrogen/generated/apple/NitroUIRendererAppleCxx/include/NitroUIRendererAppleCxx/NitroUIRendererAppleCxx.h
++++ b/nitrogen/generated/apple/NitroUIRendererAppleCxx/include/NitroUIRendererAppleCxx/NitroUIRendererAppleCxx.h
+@@ -132,6 +132,8 @@ namespace NitroUIRenderer { class ContentInsetAdjustmentBehavior; }
+ namespace NitroUIRenderer { class HybridScrollViewContentSpec_cxx; }
+ // Forward declaration of `TextRange` to properly resolve imports.
+ namespace NitroUIRenderer { class TextRange; }
++// Forward declaration of `AutoCapitalize` to properly resolve imports.
++namespace NitroUIRenderer { class AutoCapitalize; }
+ // Forward declaration of `TextInputEdit` to properly resolve imports.
+ namespace NitroUIRenderer { class TextInputEdit; }
+ // Forward declaration of `TextInputChange` to properly resolve imports.
+diff --git a/nitrogen/generated/apple/c++/AutoCapitalize-Swift.cpp b/nitrogen/generated/apple/c++/AutoCapitalize-Swift.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..39d558f572fa7f39c9a3524512e381370632f04a
+--- /dev/null
++++ b/nitrogen/generated/apple/c++/AutoCapitalize-Swift.cpp
+@@ -0,0 +1,52 @@
++///
++/// AutoCapitalize-Swift.cpp
++/// This file was generated by nitrogen. DO NOT MODIFY THIS FILE.
++/// https://github.com/margelo/nitro
++/// Copyright © Marc Rousavy @ Margelo
++///
++
++#include <NitroUIRenderer/private/AutoCapitalize-Swift.hpp>
++#include <NitroUIRenderer/private/NitroUIRenderer-Swift-Cxx-Umbrella.hpp>
++#include <NitroModules/NitroDefines.hpp>
++#include <NitroModules/NitroHash.hpp>
++#include <NitroModules/NumberUtils.hpp>
++#include <NitroModules/JSIString.hpp>
++
++namespace margelo::nitro {
++
++  ::NitroUIRenderer::AutoCapitalize JSIConverter<::NitroUIRenderer::AutoCapitalize>::fromJSI(jsi::Runtime& runtime, const jsi::Value& value) {
++    const auto string = value.asString(runtime).utf8(runtime);
++    switch (hashString(string)) {
++      case hashString("none"): return ::NitroUIRenderer::AutoCapitalize::fromRawValue(0);
++      case hashString("sentences"): return ::NitroUIRenderer::AutoCapitalize::fromRawValue(1);
++      case hashString("words"): return ::NitroUIRenderer::AutoCapitalize::fromRawValue(2);
++      case hashString("characters"): return ::NitroUIRenderer::AutoCapitalize::fromRawValue(3);
++      default: [[unlikely]]
++        throw std::invalid_argument("Cannot convert \"" + string + "\" to enum AutoCapitalize - invalid value!");
++    }
++  }
++
++  jsi::Value JSIConverter<::NitroUIRenderer::AutoCapitalize>::toJSI(jsi::Runtime& runtime, const ::NitroUIRenderer::AutoCapitalize& value) {
++    switch (value.getRawValue()) {
++      case 0: return createJSIString<"none">(runtime);
++      case 1: return createJSIString<"sentences">(runtime);
++      case 2: return createJSIString<"words">(runtime);
++      case 3: return createJSIString<"characters">(runtime);
++      default: [[unlikely]]
++        throw std::invalid_argument("Cannot convert AutoCapitalize to JS - invalid value: " + std::to_string(value.getRawValue()) + "!");
++    }
++  }
++
++  bool JSIConverter<::NitroUIRenderer::AutoCapitalize>::canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
++    if (!value.isString()) return false;
++    const auto string = value.getString(runtime).utf8(runtime);
++    switch (hashString(string)) {
++      case hashString("none"): return true;
++      case hashString("sentences"): return true;
++      case hashString("words"): return true;
++      case hashString("characters"): return true;
++      default: return false;
++    }
++  }
++
++} // namespace margelo::nitro
+diff --git a/nitrogen/generated/apple/c++/HybridTextInputSpecSwift.cpp b/nitrogen/generated/apple/c++/HybridTextInputSpecSwift.cpp
+index 5c8f57255d5afa82c11588c7691a86f55368720c..26ec5356339b685c92c38b717c4b41cb94593d9c 100644
+--- a/nitrogen/generated/apple/c++/HybridTextInputSpecSwift.cpp
++++ b/nitrogen/generated/apple/c++/HybridTextInputSpecSwift.cpp
+@@ -42,6 +42,70 @@ namespace margelo::nitro::renderer {
+     return _swiftPart.setPlaceholder(placeholder);
+   }
+ 
++  swift::Optional<swift::String> HybridTextInputSpecSwift::getFont() {
++    return _swiftPart.getFont();
++  }
++
++  void HybridTextInputSpecSwift::setFont(const swift::Optional<swift::String>& font) {
++    return _swiftPart.setFont(font);
++  }
++
++  double HybridTextInputSpecSwift::getFontSize() {
++    return _swiftPart.getFontSize();
++  }
++
++  void HybridTextInputSpecSwift::setFontSize(double fontSize) {
++    return _swiftPart.setFontSize(fontSize);
++  }
++
++  swift::Optional<double> HybridTextInputSpecSwift::getColor() {
++    return _swiftPart.getColor();
++  }
++
++  void HybridTextInputSpecSwift::setColor(const swift::Optional<double>& color) {
++    return _swiftPart.setColor(color);
++  }
++
++  swift::Optional<double> HybridTextInputSpecSwift::getPlaceholderColor() {
++    return _swiftPart.getPlaceholderColor();
++  }
++
++  void HybridTextInputSpecSwift::setPlaceholderColor(const swift::Optional<double>& placeholderColor) {
++    return _swiftPart.setPlaceholderColor(placeholderColor);
++  }
++
++  swift::Optional<double> HybridTextInputSpecSwift::getSelectionColor() {
++    return _swiftPart.getSelectionColor();
++  }
++
++  void HybridTextInputSpecSwift::setSelectionColor(const swift::Optional<double>& selectionColor) {
++    return _swiftPart.setSelectionColor(selectionColor);
++  }
++
++  bool HybridTextInputSpecSwift::getSecureTextEntry() {
++    return _swiftPart.getSecureTextEntry();
++  }
++
++  void HybridTextInputSpecSwift::setSecureTextEntry(bool secureTextEntry) {
++    return _swiftPart.setSecureTextEntry(secureTextEntry);
++  }
++
++  bool HybridTextInputSpecSwift::getAutoCorrect() {
++    return _swiftPart.getAutoCorrect();
++  }
++
++  void HybridTextInputSpecSwift::setAutoCorrect(bool autoCorrect) {
++    return _swiftPart.setAutoCorrect(autoCorrect);
++  }
++
++  ::NitroUIRenderer::AutoCapitalize HybridTextInputSpecSwift::getAutoCapitalize() {
++    return _swiftPart.getAutoCapitalize();
++  }
++
++  void HybridTextInputSpecSwift::setAutoCapitalize(::NitroUIRenderer::AutoCapitalize autoCapitalize) {
++    return _swiftPart.setAutoCapitalize(autoCapitalize);
++  }
++
+   bool HybridTextInputSpecSwift::getIsFocused() {
+     return _swiftPart.getIsFocused();
+   }
+@@ -121,6 +185,14 @@ namespace margelo::nitro::renderer {
+       clazz.registerHybridProperty("selectedTextRange", &HybridTextInputSpecSwift::getSelectedTextRange);
+       clazz.registerHybridProperty("markedTextRange", &HybridTextInputSpecSwift::getMarkedTextRange);
+       clazz.registerHybridProperty("placeholder", &HybridTextInputSpecSwift::getPlaceholder, &HybridTextInputSpecSwift::setPlaceholder);
++      clazz.registerHybridProperty("font", &HybridTextInputSpecSwift::getFont, &HybridTextInputSpecSwift::setFont);
++      clazz.registerHybridProperty("fontSize", &HybridTextInputSpecSwift::getFontSize, &HybridTextInputSpecSwift::setFontSize);
++      clazz.registerHybridProperty("color", &HybridTextInputSpecSwift::getColor, &HybridTextInputSpecSwift::setColor);
++      clazz.registerHybridProperty("placeholderColor", &HybridTextInputSpecSwift::getPlaceholderColor, &HybridTextInputSpecSwift::setPlaceholderColor);
++      clazz.registerHybridProperty("selectionColor", &HybridTextInputSpecSwift::getSelectionColor, &HybridTextInputSpecSwift::setSelectionColor);
++      clazz.registerHybridProperty("secureTextEntry", &HybridTextInputSpecSwift::getSecureTextEntry, &HybridTextInputSpecSwift::setSecureTextEntry);
++      clazz.registerHybridProperty("autoCorrect", &HybridTextInputSpecSwift::getAutoCorrect, &HybridTextInputSpecSwift::setAutoCorrect);
++      clazz.registerHybridProperty("autoCapitalize", &HybridTextInputSpecSwift::getAutoCapitalize, &HybridTextInputSpecSwift::setAutoCapitalize);
+       clazz.registerHybridProperty("isFocused", &HybridTextInputSpecSwift::getIsFocused);
+       clazz.registerHybridMethod("setText", &HybridTextInputSpecSwift::setText);
+       clazz.registerHybridMethod("setOnBeforeTextChange", &HybridTextInputSpecSwift::setOnBeforeTextChange);
+diff --git a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/AutoCapitalize-Swift.hpp b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/AutoCapitalize-Swift.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5226f6f68de804fcdd07d5071ea968cdffc18a2
+--- /dev/null
++++ b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/AutoCapitalize-Swift.hpp
+@@ -0,0 +1,23 @@
++///
++/// AutoCapitalize-Swift.hpp
++/// This file was generated by nitrogen. DO NOT MODIFY THIS FILE.
++/// https://github.com/margelo/nitro
++/// Copyright © Marc Rousavy @ Margelo
++///
++
++#pragma once
++
++#include <NitroModules/JSIConverter.hpp>
++// Forward declaration of `AutoCapitalize` to properly resolve imports.
++namespace NitroUIRenderer { class AutoCapitalize; }
++
++namespace margelo::nitro {
++
++  template <>
++  struct JSIConverter<::NitroUIRenderer::AutoCapitalize> {
++    static ::NitroUIRenderer::AutoCapitalize fromJSI(jsi::Runtime& runtime, const jsi::Value& value);
++    static jsi::Value toJSI(jsi::Runtime& runtime, const ::NitroUIRenderer::AutoCapitalize& value);
++    static bool canConvert(jsi::Runtime& runtime, const jsi::Value& value);
++  };
++
++} // namespace margelo::nitro
+diff --git a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridTextInputSpecSwift.hpp b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridTextInputSpecSwift.hpp
+index 97b51892f34917eca50a0eb576f33f654c3cd04a..120ae47061ce632382bc75372018221c28867299 100644
+--- a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridTextInputSpecSwift.hpp
++++ b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/HybridTextInputSpecSwift.hpp
+@@ -62,6 +62,22 @@ namespace margelo::nitro::renderer {
+     swift::Optional<::NitroUIRenderer::TextRange> getMarkedTextRange();
+     swift::Optional<swift::String> getPlaceholder();
+     void setPlaceholder(const swift::Optional<swift::String>& placeholder);
++    swift::Optional<swift::String> getFont();
++    void setFont(const swift::Optional<swift::String>& font);
++    double getFontSize();
++    void setFontSize(double fontSize);
++    swift::Optional<double> getColor();
++    void setColor(const swift::Optional<double>& color);
++    swift::Optional<double> getPlaceholderColor();
++    void setPlaceholderColor(const swift::Optional<double>& placeholderColor);
++    swift::Optional<double> getSelectionColor();
++    void setSelectionColor(const swift::Optional<double>& selectionColor);
++    bool getSecureTextEntry();
++    void setSecureTextEntry(bool secureTextEntry);
++    bool getAutoCorrect();
++    void setAutoCorrect(bool autoCorrect);
++    ::NitroUIRenderer::AutoCapitalize getAutoCapitalize();
++    void setAutoCapitalize(::NitroUIRenderer::AutoCapitalize autoCapitalize);
+     bool getIsFocused();
+     // Methods
+     void setText(const swift::String& text);
+diff --git a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/NitroUIRenderer-Swift-Cxx-Umbrella.hpp b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/NitroUIRenderer-Swift-Cxx-Umbrella.hpp
+index c9afccf1c95db46de58c9e17c3ab92a64a0f0592..0d18cc3978e2609ce7a1776db25e30736125904b 100644
+--- a/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/NitroUIRenderer-Swift-Cxx-Umbrella.hpp
++++ b/nitrogen/generated/apple/c++/include/NitroUIRenderer/private/NitroUIRenderer-Swift-Cxx-Umbrella.hpp
+@@ -105,6 +105,7 @@
+ #include <NitroUIRenderer/private/ContentInsetAdjustmentBehavior-Swift.hpp>
+ #include <NitroUIRenderer/private/HybridScrollViewContentSpec_cxx-Swift.hpp>
+ #include <NitroUIRenderer/private/TextRange-Swift.hpp>
++#include <NitroUIRenderer/private/AutoCapitalize-Swift.hpp>
+ #include <NitroUIRenderer/private/TextInputEdit-Swift.hpp>
+ #include <NitroUIRenderer/private/TextInputChange-Swift.hpp>
+ #include <NitroUIRenderer/private/HybridViewControllerSpec_cxx-Swift.hpp>
+diff --git a/nitrogen/generated/apple/swift/AutoCapitalize.swift b/nitrogen/generated/apple/swift/AutoCapitalize.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..efcbbcc8d67a809b5306daca3d08e951700dc558
+--- /dev/null
++++ b/nitrogen/generated/apple/swift/AutoCapitalize.swift
+@@ -0,0 +1,64 @@
++///
++/// AutoCapitalize.swift
++/// This file was generated by nitrogen. DO NOT MODIFY THIS FILE.
++/// https://github.com/margelo/nitro
++/// Copyright © Marc Rousavy @ Margelo
++///
++
++
++
++/**
++ * Represents the JS union `AutoCapitalize`.
++ */
++@_expose(Cxx)
++public enum AutoCapitalize: Int32, CaseIterable, Sendable, CustomStringConvertible {
++  case `none` = 0
++  case `sentences` = 1
++  case `words` = 2
++  case `characters` = 3
++
++  public static func fromRawValue(_ value: Int32) -> Self {
++    return Self(rawValue: value)!
++  }
++}
++
++public extension AutoCapitalize {
++  /**
++   * Get a AutoCapitalize for the given String value, or
++   * return `nil` if the given value was invalid/unknown.
++   */
++  init?(fromString string: String) {
++    switch string {
++      case "none":
++        self = .none
++      case "sentences":
++        self = .sentences
++      case "words":
++        self = .words
++      case "characters":
++        self = .characters
++      default:
++        return nil
++    }
++  }
++
++  /**
++   * Get the String value this AutoCapitalize represents.
++   */
++  var stringValue: String {
++    switch self {
++      case .none:
++        return "none"
++      case .sentences:
++        return "sentences"
++      case .words:
++        return "words"
++      case .characters:
++        return "characters"
++    }
++  }
++
++  var description: String {
++    return stringValue
++  }
++}
+diff --git a/nitrogen/generated/apple/swift/HybridTextInputSpec.swift b/nitrogen/generated/apple/swift/HybridTextInputSpec.swift
+index 20ea9a695dd49b31ff1304e0dc5d862fb608f55a..290965599954f435ab164f5188352e4bd323ec8b 100644
+--- a/nitrogen/generated/apple/swift/HybridTextInputSpec.swift
++++ b/nitrogen/generated/apple/swift/HybridTextInputSpec.swift
+@@ -18,6 +18,14 @@ public protocol HybridTextInputSpec_protocol: HybridTextInputSpec_base, HybridOb
+   var selectedTextRange: TextRange? { get }
+   var markedTextRange: TextRange? { get }
+   var placeholder: String? { get set }
++  var font: String? { get set }
++  var fontSize: Double { get set }
++  var color: Double? { get set }
++  var placeholderColor: Double? { get set }
++  var selectionColor: Double? { get set }
++  var secureTextEntry: Bool { get set }
++  var autoCorrect: Bool { get set }
++  var autoCapitalize: AutoCapitalize { get set }
+   var isFocused: Bool { get }
+ 
+   // Methods
+diff --git a/nitrogen/generated/apple/swift/HybridTextInputSpec_cxx.swift b/nitrogen/generated/apple/swift/HybridTextInputSpec_cxx.swift
+index f60cd1d0798a5fccabdc1138824ba82ed17e982e..762c22e7ce3cb4f8b585299ee325b0b6b88cb6b3 100644
+--- a/nitrogen/generated/apple/swift/HybridTextInputSpec_cxx.swift
++++ b/nitrogen/generated/apple/swift/HybridTextInputSpec_cxx.swift
+@@ -160,6 +160,78 @@ public final class HybridTextInputSpec_cxx: HybridViewSpec_cxx {
+     __implementation.placeholder = placeholder
+   }
+ 
++  public final func getFont() -> String? {
++    let value = __implementation.font
++    return value
++  }
++
++  public final func setFont(font: String?) -> Void {
++    __implementation.font = font
++  }
++
++  public final func getFontSize() -> Double {
++    let value = __implementation.fontSize
++    return value
++  }
++
++  public final func setFontSize(fontSize: Double) -> Void {
++    __implementation.fontSize = fontSize
++  }
++
++  public final func getColor() -> Double? {
++    let value = __implementation.color
++    return value
++  }
++
++  public final func setColor(color: Double?) -> Void {
++    __implementation.color = color
++  }
++
++  public final func getPlaceholderColor() -> Double? {
++    let value = __implementation.placeholderColor
++    return value
++  }
++
++  public final func setPlaceholderColor(placeholderColor: Double?) -> Void {
++    __implementation.placeholderColor = placeholderColor
++  }
++
++  public final func getSelectionColor() -> Double? {
++    let value = __implementation.selectionColor
++    return value
++  }
++
++  public final func setSelectionColor(selectionColor: Double?) -> Void {
++    __implementation.selectionColor = selectionColor
++  }
++
++  public final func getSecureTextEntry() -> Bool {
++    let value = __implementation.secureTextEntry
++    return value
++  }
++
++  public final func setSecureTextEntry(secureTextEntry: Bool) -> Void {
++    __implementation.secureTextEntry = secureTextEntry
++  }
++
++  public final func getAutoCorrect() -> Bool {
++    let value = __implementation.autoCorrect
++    return value
++  }
++
++  public final func setAutoCorrect(autoCorrect: Bool) -> Void {
++    __implementation.autoCorrect = autoCorrect
++  }
++
++  public final func getAutoCapitalize() -> AutoCapitalize {
++    let value = __implementation.autoCapitalize
++    return value
++  }
++
++  public final func setAutoCapitalize(autoCapitalize: AutoCapitalize) -> Void {
++    __implementation.autoCapitalize = autoCapitalize
++  }
++
+   public final func getIsFocused() -> Bool {
+     let value = __implementation.isFocused
+     return value
+diff --git a/src/components/TextInput/TextInput.tsx b/src/components/TextInput/TextInput.tsx
+index c96dbd18de8bdaffeaf5ae6af44d55b37be955a4..d68d5cc29af6114cb8128bdd3e1467096dae220a 100644
+--- a/src/components/TextInput/TextInput.tsx
++++ b/src/components/TextInput/TextInput.tsx
+@@ -13,6 +13,8 @@ import type { TextInputProps } from './TextInputProps'
+  * @see {@linkcode TextInputProps}
+  */
+ export function TextInput(props: TextInputProps) {
++  // Styling and keyboard props (font, color, secureTextEntry, ...) stay in viewProps
++  // and reach the native host's prop setters directly.
+   const { defaultValue, multiline = false, placeholder, onBeforeTextChange, onTextChanged, onSelectionChanged, ref, layout, ...viewProps } = props
+   const requestLayout = useContext(RootLayoutContext)
+   if (requestLayout === undefined) {
+diff --git a/src/components/TextInput/TextInputHost.ts b/src/components/TextInput/TextInputHost.ts
+index d44d3f763202b060c5a53898610f5d56f80f4ff4..f57674f78124c3cf3611f43a7099f43f57dea9e5 100644
+--- a/src/components/TextInput/TextInputHost.ts
++++ b/src/components/TextInput/TextInputHost.ts
+@@ -2,6 +2,9 @@ import { Application } from '../../hybrids'
+ import { registerView } from '../../ViewRegistry'
+ import { viewPropsSetters } from '../../ViewPropSetters'
+ import type { SharedViewProps } from '../View'
++import { processColor, type ColorValue } from '../../ColorValue'
++import type { FontAsset } from '../../types/FontAsset'
++import type { AutoCapitalize } from '../../specs/TextInput/TextInput.nitro'
+ 
+ /** Construction and view props for the internal TextInput host. */
+ export type TextInputHostProps = Omit<SharedViewProps, 'children'> & {
+@@ -11,6 +14,14 @@ export type TextInputHostProps = Omit<SharedViewProps, 'children'> & {
+   initialText: string
+   /** The text displayed while empty. */
+   placeholder?: string
++  font?: FontAsset
++  fontSize?: number
++  color?: ColorValue
++  placeholderColor?: ColorValue
++  selectionColor?: ColorValue
++  secureTextEntry?: boolean
++  autoCorrect?: boolean
++  autoCapitalize?: AutoCapitalize
+ }
+ 
+ /** Internal host for the React TextInput component. */
+@@ -23,4 +34,28 @@ export const TextInputHost = registerView('TextInput', (props) => {
+   placeholder(input, value) {
+     input.placeholder = value
+   },
++  font(input, value) {
++    input.font = value
++  },
++  fontSize(input, value) {
++    input.fontSize = value ?? 17
++  },
++  color(input, value) {
++    input.color = value === undefined ? undefined : processColor(value)
++  },
++  placeholderColor(input, value) {
++    input.placeholderColor = value === undefined ? undefined : processColor(value)
++  },
++  selectionColor(input, value) {
++    input.selectionColor = value === undefined ? undefined : processColor(value)
++  },
++  secureTextEntry(input, value) {
++    input.secureTextEntry = value ?? false
++  },
++  autoCorrect(input, value) {
++    input.autoCorrect = value ?? true
++  },
++  autoCapitalize(input, value) {
++    input.autoCapitalize = value ?? 'sentences'
++  },
+ })
+diff --git a/src/components/TextInput/TextInputProps.ts b/src/components/TextInput/TextInputProps.ts
+index d326f0c505466e2bfaa6b89a6f7c66f807f802f4..81889a44c04f21d2709f013409b9205991db2192 100644
+--- a/src/components/TextInput/TextInputProps.ts
++++ b/src/components/TextInput/TextInputProps.ts
+@@ -1,5 +1,7 @@
+ import type { RefAttributes } from 'react'
+-import type { TextInput } from '../../specs/TextInput/TextInput.nitro'
++import type { AutoCapitalize, TextInput } from '../../specs/TextInput/TextInput.nitro'
++import type { ColorValue } from '../../ColorValue'
++import type { FontAsset } from '../../types/FontAsset'
+ import type { TextInputChange } from '../../specs/TextInput/TextInputChange'
+ import type { TextInputEdit } from '../../specs/TextInput/TextInputEdit'
+ import type { SharedViewProps } from '../View'
+@@ -10,6 +12,22 @@ export type TextInputProps = Omit<SharedViewProps, 'children'> & RefAttributes<T
+   multiline?: boolean
+   /** The text displayed while empty. */
+   placeholder?: string
++  /** Font face imported from a .ttf or .otf file, for the text and placeholder. Omit to use the system font. */
++  font?: FontAsset
++  /** Font size. @default 17 */
++  fontSize?: number
++  /** Text color. Omit to use the platform's default text color. */
++  color?: ColorValue
++  /** Placeholder color. Omit to use the platform's default placeholder color. */
++  placeholderColor?: ColorValue
++  /** Cursor, selection highlight and selection handle color. Omit to use the platform's default. */
++  selectionColor?: ColorValue
++  /** Hides the entered characters, for passwords and tokens. Ignored by multiline inputs. @default false */
++  secureTextEntry?: boolean
++  /** Whether the keyboard autocorrects and suggests words. @default true */
++  autoCorrect?: boolean
++  /** Automatic capitalization applied by the keyboard. @default 'sentences' */
++  autoCapitalize?: AutoCapitalize
+   /** Reports native text or marked-text changes, including provisional keyboard input. */
+   onTextChanged?: (change: TextInputChange) => void
+   /** Reports native selection or marked-text changes, including changes without a text edit. */
+diff --git a/src/index.ts b/src/index.ts
+index a1df5fbf1dc6e8eb646bf99688fe3f9867627632..044a3fd654e5e0112de84607173262d190cedd01 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -15,7 +15,7 @@ export type { FontAsset } from './types/FontAsset'
+ export type { FontWeight, EllipsizeMode } from './specs/Label.nitro'
+ export { TextInput } from './components/TextInput/TextInput'
+ export type { TextInputProps } from './components/TextInput/TextInputProps'
+-export type { TextInput as TextInputRef } from './specs/TextInput/TextInput.nitro'
++export type { TextInput as TextInputRef, AutoCapitalize } from './specs/TextInput/TextInput.nitro'
+ export type { TextInputChange } from './specs/TextInput/TextInputChange'
+ export type { TextInputEdit } from './specs/TextInput/TextInputEdit'
+ export * from './components/ScrollView'
+diff --git a/src/specs/TextInput/TextInput.nitro.ts b/src/specs/TextInput/TextInput.nitro.ts
+index fd9e20dd801f1657acd508f13d26c476f282df9b..d6e5e40bd8444c6efcb4b825f253126b431c0d93 100644
+--- a/src/specs/TextInput/TextInput.nitro.ts
++++ b/src/specs/TextInput/TextInput.nitro.ts
+@@ -8,6 +8,9 @@ import type { TextRange } from '../TextRange'
+ 
+ export * from '#nitro/TextInput'
+ 
++/** Automatic capitalization applied by the keyboard. */
++export type AutoCapitalize = 'none' | 'sentences' | 'words' | 'characters'
++
+ /** An editable view created by {@linkcode Application.createTextInput}. */
+ @Android({ language: 'kotlin', allowMultipleImplementations: true })
+ @iOS({ language: 'swift', allowMultipleImplementations: true })
+@@ -22,6 +25,25 @@ export declare class TextInput extends View {
+   readonly markedTextRange?: TextRange
+   /** The text displayed while empty. Defaults to undefined. */
+   placeholder?: string
++  /**
++   * Font asset name from a .ttf or .otf import, used for both the text and the placeholder.
++   * The font file determines its weight. Undefined selects the system font.
++   */
++  font?: string
++  /** Font size in points (iOS) or scaled pixels (Android). Defaults to 17. */
++  fontSize: number
++  /** Text color as 0xRRGGBBAA. Undefined uses the platform's default text color. */
++  color?: number
++  /** Placeholder color as 0xRRGGBBAA. Undefined uses the platform's default placeholder color. */
++  placeholderColor?: number
++  /** Cursor, selection highlight and selection handle color as 0xRRGGBBAA. Undefined uses the platform's default. */
++  selectionColor?: number
++  /** Hides the entered characters, for passwords and tokens. Single-line inputs only. Defaults to false. */
++  secureTextEntry: boolean
++  /** Whether the keyboard autocorrects and suggests words. Defaults to true. */
++  autoCorrect: boolean
++  /** Automatic capitalization. Defaults to 'sentences'. */
++  autoCapitalize: AutoCapitalize
+   /** Whether this input is the first responder. */
+   readonly isFocused: boolean
+ 
